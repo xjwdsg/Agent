@@ -27,7 +27,7 @@ build_log.txt
 
 # ============ 测试 / 临时文件 ============
 test.json
-test/
+/test/
 *.tmp
 *.bak
 
