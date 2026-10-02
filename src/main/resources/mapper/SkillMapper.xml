@@ -1,0 +1,104 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="io.github.xjwdsg.Mapper.SkillMapper">
+
+    <resultMap id="SkillMap" type="io.github.xjwdsg.dto.Skill">
+        <id property="id" column="id"/>
+        <result property="userId" column="user_id"/>
+        <result property="parentPath" column="parent_path"/>
+        <result property="name" column="name"/>
+        <result property="description" column="description"/>
+        <result property="coreInstructions" column="core_instructions"/>
+        <result property="storagePath" column="storage_path"/>
+        <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+    </resultMap>
+
+    <resultMap id="SkillVOMap" type="io.github.xjwdsg.dto.SkillVO">
+        <id property="id" column="id"/>
+        <result property="parentPath" column="parent_path"/>
+        <result property="name" column="name"/>
+        <result property="description" column="description"/>
+        <result property="storagePath" column="storage_path"/>
+        <result property="status" column="status"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="updatedAt" column="updated_at"/>
+        <result property="refCount" column="ref_count"/>
+        <result property="assetCount" column="asset_count"/>
+        <result property="scriptCount" column="script_count"/>
+    </resultMap>
+
+    <resultMap id="SkillBriefMap" type="io.github.xjwdsg.dto.SkillListVO">
+        <id property="id" column="id"/>
+        <result property="name" column="name"/>
+        <result property="storagePath" column="storage_path"/>
+    </resultMap>
+
+    <!-- 真实 userId：现有 CommonMapper.selectIdByUsername 返回的是 count(*)，不能复用 -->
+    <select id="selectUserIdByUsername" resultType="java.lang.Long">
+        select id from users where username = #{username} limit 1
+    </select>
+
+    <!-- 列表：未删除 + 更新时间倒序，附带各分组文件数 -->
+    <select id="selectListByUserId" resultMap="SkillVOMap">
+        select s.id,
+               s.parent_path,
+               s.`name`,
+               s.description,
+               s.storage_path,
+               s.status,
+               s.created_at,
+               s.updated_at,
+               (select count(*) from skill_file f where f.skill_id = s.id and f.group_type = 'references') as ref_count,
+               (select count(*) from skill_file f where f.skill_id = s.id and f.group_type = 'assets')     as asset_count,
+               (select count(*) from skill_file f where f.skill_id = s.id and f.group_type = 'scripts')    as script_count
+        from skill s
+        where s.user_id = #{userId}
+          and s.status = 1
+        order by s.updated_at desc
+    </select>
+
+    <!-- 列表精简：仅取 skill 表 id、name、storage_path（未删除，按更新时间倒序） -->
+    <select id="selectListBriefByUserId" resultMap="SkillBriefMap">
+        select id, `name`, storage_path
+        from skill
+        where user_id = #{userId}
+          and status = 1
+        order by updated_at desc
+    </select>
+
+    <!-- 按 用户+上级文件夹+名称 查单个技能（仅未删除） -->
+    <select id="selectByUserAndName" resultMap="SkillMap">
+        select id, user_id, parent_path, `name`, description, core_instructions,
+               storage_path, status, created_at, updated_at
+        from skill
+        where user_id = #{userId}
+          and parent_path = #{parentPath}
+          and `name` = #{name}
+          and status = 1
+        limit 1
+    </select>
+
+    <!-- 软删除 -->
+    <update id="softDeleteByUserAndName">
+        update skill
+        set status = 0
+        where user_id = #{userId}
+          and parent_path = #{parentPath}
+          and `name` = #{name}
+          and status = 1
+    </update>
+
+    <!-- 更新元数据（名称/上级文件夹即目录定位键，不更新） -->
+    <update id="updateMetaByUserAndName">
+        update skill
+        set description       = #{description},
+            core_instructions = #{coreInstructions},
+            storage_path      = #{storagePath}
+        where user_id = #{userId}
+          and parent_path = #{parentPath}
+          and `name` = #{name}
+    </update>
+
+</mapper>

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd" >
+<mapper namespace="io.github.xjwdsg.Mapper.SkillFileMapper">
+
+    <!-- 某个技能的文件清单 -->
+    <select id="selectListBySkillId" resultType="io.github.xjwdsg.dto.SkillFile">
+        select id,
+               skill_id  as skillId,
+               group_type as groupType,
+               filename,
+               created_at as createdAt
+        from skill_file
+        where skill_id = #{skillId}
+        order by group_type, filename
+    </select>
+
+    <!-- 某用户全部未删除技能的文件清单（目录树展开到文件级用，避免逐技能 N+1 查询） -->
+    <select id="selectByUserId" resultType="io.github.xjwdsg.dto.SkillFile">
+        select sf.id,
+               sf.skill_id   as skillId,
+               sf.group_type as groupType,
+               sf.filename,
+               sf.created_at as createdAt
+        from skill_file sf
+        join skill s on s.id = sf.skill_id
+        where s.user_id = #{userId}
+          and s.status = 1
+        order by sf.skill_id, sf.group_type, sf.filename
+    </select>
+
+    <!-- 删除某技能全部文件清单（更新时先删后插） -->
+    <delete id="deleteBySkillId">
+        delete from skill_file where skill_id = #{skillId}
+    </delete>
+
+    <!-- 批量插入文件清单（created_at 用数据库默认值） -->
+    <insert id="insertBatch" parameterType="java.util.List">
+        insert into skill_file (skill_id, group_type, filename)
+        values
+        <foreach collection="list" item="f" separator=",">
+            (#{f.skillId}, #{f.groupType}, #{f.filename})
+        </foreach>
+    </insert>
+
+</mapper>
