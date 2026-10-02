@@ -1,0 +1,14 @@
+# ============================================================
+# 生产环境配置（通过 --spring.profiles.active=prod 激活）
+# 说明：
+#   - 启动时显式指定 profile：java -jar app.jar --spring.profiles.active=prod
+#   - 密钥一律走环境变量（见 application.yaml 的 ${ENV} 占位符），不要写在这里
+# ============================================================
+
+# 生产日志级别：减少 INFO 噪音，WARN/ERROR 仍会写入 app-error.log
+logging:
+  level:
+    root: WARN
+
+server:
+  port: 8080

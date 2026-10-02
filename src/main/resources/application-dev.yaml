@@ -1,0 +1,2 @@
+# 日志配置已迁移至 logback-spring.xml（滚动策略 / 异步写入 / ERROR 独立文件，见该文件）。
+# 如需调整某环境的 root 日志级别，在对应 profile 文件中配置 logging.level.root 即可。

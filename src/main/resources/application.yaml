@@ -1,0 +1,148 @@
+spring:
+  config:
+    import: classpath:application-local.yaml
+---
+spring:
+  data:
+    redis:
+      host: ${redis.host}
+      port: ${redis.port}
+      database: 0
+      timeout: 60000
+      password: ${redis.password}
+      lettuce:
+        pool:
+          max-active: 10
+          max-idle: 10
+          min-idle: 0
+          max-wait: -1
+  mail:
+    host: smtp.qq.com
+    port: 587
+    username: ${mail.username}
+    password: ${mail.password}
+    properties:
+      mail:
+        smtp:
+          auth: true
+          starttls:
+            enable: true
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 20MB
+
+codex:
+  max-rounds: 3
+
+lucene:
+  bm25:
+    index-path: ./data/lucene-bm25
+
+---
+#配置ChatModel
+chat-model:
+  modelName: qwen3.5-flash
+  apiKey: ${qwen}
+  modelPath: https://dashscope.aliyuncs.com/compatible-mode/v1
+  # 同步模型(open bean)单次生成输出上限，被 React 工具智能体(reactAgentSync)/CodePlanner/Compressor 共用。
+  # 之前 1024 太小，工具循环"思考+工具调用"或长总结易被截断/变空导致收尾失败；与工具窗口一致调到 12000
+  maxTokens: 12000
+  timeOut: 120
+---
+#配置ScoringModel 实现rerank
+scoring:
+  modelName: qwen3-vl-rerank
+  apiKey: ${qwen}
+  rerankingMinScore: 0.8
+
+#配置RRF的参数
+rrf:
+  rrf-k: 60
+  hybrid-max-results: 15
+
+#配置RAG的相关参数
+rag:
+  ragMaxResults: 15
+  minScore: 0.7
+
+#配置记忆相关内容
+memory:
+  TokenCountEstimator: gpt-4
+  # 压缩触发阈值（token）。窗口内消息超过该 token 数即触发 LLM 压缩，需小于滑动窗口 maxTokens(1200)
+  CompressingTokenThreshold: 800
+  # React 执行智能体（带工具调用）专用压缩阈值：工具循环消息累积快，其窗口已开到 12000，
+  # 阈值相应调大，避免窗口过早截断把用户任务消息挤掉导致模型死循环
+  CompressingReactAgentTokenThreshold: 8000
+  # 多智能体对话触发压缩阈值
+  MultiAgentCompressingTokenThreshold: 200000
+  # Code Agent 任务级记忆：明细任务轮数超过该值触发压缩
+  CodeAgentMaxRounds: 10
+
+
+#配置Embedding模型
+embedding-model:
+  modelName: text-embedding-v4
+  apiKey: ${qwen}
+  modelPath: https://dashscope.aliyuncs.com/compatible-mode/v1
+  dimension: 1536
+
+#配置Qdrant
+qdrant:
+  collectionName: embedding
+  host: localhost
+  port: 6334
+
+#JWT配置
+jwt:
+  # 密钥从 application-local.yaml（本地）或环境变量 JWT_SECRET_KEY 读取
+  # 不提供兜底默认值：缺失即启动失败（fail-fast），避免可预测密钥导致 token 可被伪造
+  secretKey: ${JWT_SECRET_KEY}
+  # 有效时长（毫秒）：12 小时 = 43200000。缩短有效期缩小 token 泄露后的重放窗口（原 7 天）
+  expire: 43200000
+
+#文件工具白名单根目录：所有 LLM 文件工具只允许在该目录内读写
+#取值优先级：application-local.yaml 的 workspace-path > 环境变量 WORKSPACE_PATH > ./workspace（可移植默认值）
+workspace:
+  path: ${workspace-path:${WORKSPACE_PATH:./workspace}}
+
+#多语言测试沙箱：全能测试工具（runTest）在沙箱中编译并运行测试
+#  image 为多语言测试镜像（docker/test-sandbox/Dockerfile 构建）
+#  m2-cache 为宿主侧 Maven 依赖缓存目录，挂载到容器 /m2 跨容器复用
+#  workspace.path 同时作为容器 /workspace 的挂载源
+# 注意：test-sandbox 容器需联网以拉取依赖，与 workspace.path 共用根目录
+#   （若 WORKSPACE_PATH 指向其他目录，请用 TEST_SANDBOX_WORKSPACE 覆盖）
+test-sandbox:
+  image: ${TEST_SANDBOX_IMAGE:test-sandbox:latest}
+  m2-cache: ${m2-cache-path:${M2_CACHE_PATH:./m2-cache}}
+  workspace: ${TEST_SANDBOX_WORKSPACE:${workspace-path:${WORKSPACE_PATH:./workspace}}}
+  git:
+    # git push 允许的远程仓库域名白名单（逗号分隔）；push 到白名单之外的仓库会被拒绝
+    allowed-remotes: ${GIT_ALLOWED_REMOTES:github.com,gitee.com,gitlab.com}
+skill:
+  # 取值优先级：application-local.yaml 的 skill-path > 环境变量 SKILL_PATH > workspace 路径
+  path: ${skill-path:${SKILL_PATH:${workspace-path:${WORKSPACE_PATH:./workspace}}}}
+
+#配置了百度Mcp小彩蛋，如果不需要可以直接去llmconfig下面的AiService去掉这段配置即可
+baidu:
+  api-key: ""
+
+#启动依赖就绪检查（旧 RedisTest 重构为正式组件）
+app:
+  startup-check:
+    # 是否校验 Redis 与 Qdrant 就绪；开发/单元测试时可设为 false 临时关闭
+    enabled: ${APP_STARTUP_CHECK_ENABLED:true}
+    # Qdrant collection 不存在时：true=自动创建后继续；false=抛异常阻止启动（默认严格）
+    auto-create-collection: ${APP_STARTUP_CHECK_AUTO_CREATE:false}
+  # 上传文件存储目录（默认相对路径 ./upload，可移植；本地覆盖见 application-local.yaml 的 app.upload-dir）
+  upload-dir: ${UPLOAD_DIR:./upload}
+
+#生产就绪：健康检查与指标端点
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,prometheus
+  endpoint:
+    health:
+      show-details: always

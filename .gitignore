@@ -1,0 +1,61 @@
+# ============ 构建产物 ============
+/target/
+*.class
+*.jar
+!.mvn/wrapper/maven-wrapper.jar
+dependency-reduced-pom.xml
+*.flattenedpom.xml
+
+# ============ IDE 本地状态（绝不能入库） ============
+.idea/
+*.iml
+.vscode/
+.settings/
+.classpath
+.project
+
+# ============ 日志 ============
+logs/
+*.log
+*.gz
+*.log.*
+
+# ============ 运行时产物 ============
+data/
+upload/
+build_log.txt
+
+# ============ 测试 / 临时文件 ============
+test.json
+test/
+*.tmp
+*.bak
+
+# ============ 密钥与本地配置 ============
+# 注意：application.yaml / application.properties 需要入库（只允许 ${ENV} 占位符版本），
+# 但含真实密钥的本地覆盖文件一律忽略：
+.env
+*.env
+application-local.yaml
+application-local.yml
+!application-local.example.yaml
+application-secret.*
+application-private.*
+local-config/
+
+# ============ 系统文件 ============
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*~
+
+# ============ 个人笔记 / 求职文档（绝不入库） ============
+docs/简历*
+docs/*八股*
+docs/大厂暑期实习*
+docs/开源前整改清单.md
+docs/Agent岗能力差距*
+docs/安全整改记录.md
+docs/工程审查报告.md
+.workbuddy/
