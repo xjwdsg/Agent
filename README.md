@@ -1,0 +1,222 @@
+# AI Coding Agent（ai-coding-agent）
+
+> 一个将 **RAG 知识问答、多智能体编排、代码生成与沙箱执行** 融为一体的 AI 应用后端。
+> 让 AI 不只是"聊天"，而是能检索你的文档、分工讨论、写出代码并在隔离的 Docker 沙箱里跑测试、落到你的磁盘。
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Spring%20Boot-3.2-green" alt="Spring Boot 3.2"/>
+  <img src="https://img.shields.io/badge/Java-21-blue" alt="Java 21"/>
+  <img src="https://img.shields.io/badge/langchain4j-1.11-orange" alt="langchain4j"/>
+  <img src="https://img.shields.io/badge/Redis%20%2B%20Qdrant%20%2B%20MySQL-ready-yellow" alt="middleware"/>
+  <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License"/>
+</p>
+
+---
+
+## 目录
+
+- [✨ 功能特性](#-功能特性)
+- [🏗️ 架构总览](#️-架构总览)
+- [🛠️ 技术栈](#️-技术栈)
+- [🚀 快速开始](#-快速开始)
+- [⚙️ 配置说明](#️-配置说明)
+- [📡 API 概览](#-api-概览)
+- [🧪 测试](#-测试)
+- [🔐 安全设计](#-安全设计)
+- [📂 目录结构](#-目录结构)
+- [📚 文档](#-文档)
+- [📄 License](#-license)
+
+---
+
+## ✨ 功能特性
+
+- **🧠 RAG 知识问答**：文档上传后自动切分 → 向量化 → 双路检索（Qdrant 向量 + Lucene BM25）+ RRF 融合 + 重排序，基于你的文档作答
+- **👥 多智能体讨论**：产品经理 / 后端 / 前端 / 测试 / 安全 等多角色协作讨论，流式输出每轮发言
+- **💻 代码生成与执行（核心亮点）**：Plan-and-Execute 编排——AI 拆解任务 → 读写/改写你工作区里的文件 → 在 **Docker 沙箱** 中编译运行测试 → 产物真实落盘
+- **🔌 Skill 技能系统**：把"技能定义（SKILL.md + 示例 + 脚本）"做成可复用的执行能力，AI 按技能步骤完成任务
+- **⏱️ 全链路流式**：对话、工具调用进度、多智能体发言均以 SSE 流式推送
+- **🧠 记忆体系**：会话级 token 窗口记忆 + LLM 压缩（防爆上下文）+ CodeAgent 任务记忆
+- **🔐 沙箱安全纵深**：Docker 容器 capDrop + 只读根 + 非 root + 命令白名单 + DSL 化工具 + 输出脱敏（详见[安全设计](#-安全设计)）
+
+## 🏗️ 架构总览
+
+```
+前端 (Vue/React)  ──SSE──▶  /chat /multiai /upload ...
+                                    │
+                                    ▼
+                    ┌──────────────────────────────┐
+                    │         AuthInterceptor       │   deny-by-default + JWT(jti 黑名单)
+                    └──────────────────────────────┘
+                                    │
+                    ┌──────────────────────────────┐
+                    │         AgentRouter           │   意图分类 → 路由
+                    └──────────────────────────────┘
+                    │ RAG 问答        │ 代码任务          │ 多智能体      │ Skill
+                    ▼                ▼                  ▼              ▼
+              AiService RAG    Plan-and-Execute     MultiAiPlus    ReactAgent
+              (Qdrant+BM25     (Planner→Executor   (多角色讨论)    (技能执行)
+                RRF 融合)        →沙箱运行测试)
+                                    │
+                    ┌────────────────┴───────────────────────┐
+                    │         Docker Sandbox                  │
+                    │  cmdTool(DSL) / DockerContainerPool     │
+                    │  capDrop+只读根+非root+白名单+输出脱敏    │
+                    └──────────────────────────────────────────┘
+                    │ 宿主工作区(D:/workspace, 按需隔离)         ← 产物真实落盘
+```
+
+## 🛠️ 技术栈
+
+| 领域 | 技术 |
+|---|---|
+| 语言 / 框架 | Java 21 · Spring Boot 3.2 · WebFlux(SSE) · MyBatis-Plus |
+| AI | langchain4j 1.11 · DashScope(qwen) · OpenAI 兼容接口 |
+| 存储 | MySQL（会话/消息/技能）· Redis（缓存/限流/黑名单）· Qdrant（向量）· Lucene（BM25） |
+| 执行沙箱 | docker-java · Docker 容器池（预热/复用/驱逐）· test-runner.sh 多语言测试 |
+| 可观测性 | SLF4J + Logback（异步/滚动/error 分离）· traceId/MDC · Actuator + Micrometer + Prometheus |
+| 测试 | JUnit 5 · 49 个用例（纯单元，无外部依赖） |
+
+## 🚀 快速开始
+
+### 环境要求
+
+| 组件 | 要求 |
+|---|---|
+| JDK | 21+ |
+| Maven | 3.8+ |
+| MySQL | 8.x（建表 SQL 见 `docs/schema.sql`） |
+| Redis | 任意版本 |
+| Qdrant | 任意版本（启动需就绪，见[配置](#️-配置说明)） |
+| Docker | Desktop（沙箱执行 `runTest`/命令需要；测试镜像 `docker/test-sandbox`） |
+
+### 1. 克隆并配置密钥
+
+```bash
+git clone <your-repo-url> && cd ai-coding-agent
+
+# 复制本地配置模板并填入真实密钥（该文件已被 .gitignore 忽略，不会入库）
+cp src/main/resources/application-local.example.yaml src/main/resources/application-local.yaml
+# 编辑 application-local.yaml：redis/mail/mysql/baidu/jwt/workspace 路径
+```
+
+### 2. 启动依赖（Docker）
+
+```bash
+docker run -d --name redis -p 6379:6379 redis
+docker run -d --name qdrant -p 6333:6333 -p 6334:6334 qdrant/qdrant
+```
+
+### 3. 构建沙箱镜像（如需代码执行/测试）
+
+```bash
+docker build -f docker/test-sandbox/Dockerfile -t test-sandbox:latest docker/test-sandbox
+```
+
+### 4. 运行
+
+```bash
+mvn spring-boot:run -Dspring-boot.run.profiles=dev
+# 或打包后
+mvn package -DskipTests
+java -jar target/ai-coding-agent-0.0.1-SNAPSHOT.jar --spring.profiles.active=dev
+```
+
+应用启动时会校验 Redis / Qdrant 就绪（`StartupDependencyCheck`），未就绪则拒绝启动——请先启动中间件。
+
+### 5. 快速验证
+
+```bash
+# 健康检查（无需 token）
+curl http://localhost:8080/actuator/health
+# 注册 + 登录（拿到 token 后携带 authorization 头调用业务接口）
+```
+
+## ⚙️ 配置说明
+
+密钥类配置统一走 **环境变量 / `application-local.yaml`**（模板见 `application-local.example.yaml`）：
+
+| 配置项 | 说明 | 示例 |
+|---|---|---|
+| `REDIS_PASSWORD` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `DB_USERNAME` / `DB_PASSWORD` | 中间件与 SMTP 凭据 | — |
+| `QWEN_API_KEY` / `BAIDU_MAP_API_KEY` | DashScope / 百度地图 Key | — |
+| `JWT_SECRET_KEY` | JWT 签名密钥（≥32 字节，启动强校验） | `openssl rand -hex 64` |
+| `WORKSPACE_PATH` | AI 文件工具工作目录（沙箱挂载源） | `D:/workspace` 或 `./workspace` |
+| `test-sandbox.image / m2-cache / workspace` | 沙箱镜像、Maven 缓存、挂载目录 | — |
+| `app.startup-check.enabled` | 是否强校验 Redis/Qdrant 就绪（开发可关） | `true` |
+
+环境（profile）通过启动参数显式激活：`--spring.profiles.active=dev`（本地）/ `=prod`（生产）。
+
+## 📡 API 概览
+
+| 模块 | 端点 | 说明 |
+|---|---|---|
+| 通用 | `POST /login` `POST /register` `GET /sendEmail` `POST /logout` | 登录注册（含登出黑名单） |
+| 对话 | `POST /chat` `GET /history` `GET /getMessage` `DELETE /deleteMessage` | 流式对话与历史（可触发 RAG/代码执行/Skill） |
+| 多智能体 | `POST /multiai` `GET /multiai/history` `GET /multiai/delete` | 角色讨论 |
+| 文档 | `POST /upload` `GET /document` `GET /chunks` `DELETE /document/delete` | 上传→切分→RAG 入库 |
+| 技能 | `POST /api/create-skill` `GET /api/skills` `PUT/DELETE /api/skill/{name}` | Skill 在线创建与管理 |
+| 监控 | `GET /actuator/health` `GET /actuator/prometheus` | 健康检查与指标 |
+
+> 除白名单端点（登录/注册/邮件/健康检查等）外，**所有接口需携带 `authorization: <token>`**；用户身份从 token 解析，接口不接受客户端传 userId（防越权）。完整接口文档见 `docs/AI-Skill-API.md` 与各 Controller 的 OpenAPI 注解（`/swagger-ui`）。
+
+## 🧪 测试
+
+```bash
+mvn test
+```
+
+当前 49 个用例全部为纯单元/轻集成测试（不依赖 Redis/Qdrant/MySQL/Docker），覆盖：
+
+- JWT 生成/解析/过期/篡改/jti（`TokenUtilTest`）
+- 沙箱命令白名单：绕过拦截、`-c` 拦截、rm 路径约束（`CommandWhitelistValidatorTest`）
+- 路径穿越守卫（`WorkspaceGuardTest`）· 文件类型校验（`FileUtilTest`）
+- DTO 参数校验约束（`DtoValidationTest`）· 错误码枚举（`ErrorCodeBizExceptionTest`）
+- L1 缓存并发（`CacheServiceTest`）· Lucene BM25 读写删（`LuceneBm25IndexTest`）
+
+## 🔐 安全设计
+
+本项目的核心执行能力（AI 驱动写文件 + 容器跑代码）伴随高风险，因此做了**纵深防御**（详见 `docs/安全整改记录.md` 与 `DOCKER_SANDBOX_SECURITY.md`）：
+
+1. **入口**：鉴权 deny-by-default；JWT 带 jti + Redis 黑名单（登出立即失效，12h 过期）；CORS Origin 白名单
+2. **身份**：userId 一律从 token 解析（防 IDOR）；密码待 BCrypt 化（见文档待办）
+3. **命令层（DSL 化）**：模型不能写任意 shell，只能调用结构化工具（`runScript`/`gitOperation`/`installDependency`/`runTest`），命令由后端拼装 + 参数转义
+4. **白名单纵深**：完整子命令解析、禁命令替换/`-c`、rm/cp 路径约束
+5. **容器加固**：capDrop(ALL) + 只读根文件系统 + 非 root + tmpfs；容器池预热/驱逐/超时
+6. **数据防外泄**：容器执行输出统一脱敏（密钥/内网 IP/私钥打码）后回传模型；上传文件类型与路径校验
+7. **配置卫生**：全部密钥外置（环境变量/本地文件 + 模板），仓库不含任何真实凭据
+8. **可观测**：traceId 全链路串联、logback 异步/滚动/error 分离、Actuator + Prometheus 指标
+
+> 已知边界（如实声明）：沙箱容器当前走 bridge 网络（需联网拉测试依赖），`test-sandbox.network: none` 配置化在路线图中；多用户场景的工作区隔离（`/workspace/user_{id}`）也在演进中。详见 `DOCKER_SANDBOX_SECURITY.md`。
+
+## 📂 目录结构
+
+```
+src/main/java/io/github/xjwdsg/
+├── controller/        # REST/SSE 接口层
+├── service/           # 业务服务（文档/技能/缓存/Lucene/记忆）
+├── multiAgent/        # 多智能体编排（角色讨论）
+├── PlanAndExecute/    # Plan-and-Execute 代码任务编排
+├── router/            # 意图分类与路由
+├── Codex/             # LLM 工具层（文件读写/脚本/git/沙箱）
+├── config/            # Bean 装配/沙箱池/记忆压缩/启动检查
+├── interceptor/       # 鉴权拦截器（deny-by-default + jti 黑名单）
+├── Filter/            # CORS 白名单 / traceId
+├── RestAdvice/        # 全局异常处理器
+├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
+src/test/java/io/github/xjwdsg/   # 单元测试（49 用例）
+docs/                  # 架构与整改文档、数据库脚本
+docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
+```
+
+## 📚 文档
+
+- `docs/工程审查报告.md` — 全量工程问题清单（P0~P3 分级 + 修复路线）
+- `docs/安全整改记录.md` — 已修复的 35 项安全/工程问题（根因 + 方案 + 文件）
+- `docs/schema.sql` — MySQL 建表脚本
+- `docs/AI-Skill-API.md` — Skill 模块接口文档
+- `DOCKER_SANDBOX_SECURITY.md` — 沙箱安全设计（现状 + 边界 + 演进）
+
+## 📄 License
+
+[Apache License 2.0](LICENSE)
