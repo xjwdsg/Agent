@@ -180,7 +180,7 @@ mvn test
 
 ## 🔐 安全设计
 
-本项目的核心执行能力（AI 驱动写文件 + 容器跑代码）伴随高风险，因此做了**纵深防御**（详见 `docs/安全整改记录.md` 与 `DOCKER_SANDBOX_SECURITY.md`）：
+本项目的核心执行能力（AI 驱动写文件 + 容器跑代码）伴随高风险，因此做了**纵深防御**（详见 [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md)）：
 
 1. **入口**：鉴权 deny-by-default；JWT 带 jti + Redis 黑名单（登出立即失效，12h 过期）；CORS Origin 白名单
 2. **身份**：userId 一律从 token 解析（防 IDOR）；密码待 BCrypt 化（见文档待办）
@@ -209,17 +209,15 @@ src/main/java/io/github/xjwdsg/
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
 src/test/java/io/github/xjwdsg/   # 单元测试（49 用例）
-docs/                  # 架构与整改文档、数据库脚本
+docs/                  # 接口文档与数据库脚本
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
 
 ## 📚 文档
 
-- `docs/工程审查报告.md` — 全量工程问题清单（P0~P3 分级 + 修复路线）
-- `docs/安全整改记录.md` — 已修复的 35 项安全/工程问题（根因 + 方案 + 文件）
-- `docs/schema.sql` — MySQL 建表脚本
-- `docs/AI-Skill-API.md` — Skill 模块接口文档
-- `DOCKER_SANDBOX_SECURITY.md` — 沙箱安全设计（现状 + 边界 + 演进）
+- [docs/schema.sql](docs/schema.sql) — MySQL 全量建表脚本（13 张业务表）
+- [docs/AI-Skill-API.md](docs/AI-Skill-API.md) — Skill 模块接口文档
+- [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md) — 沙箱安全设计（现状 + 边界 + 演进）
 
 ## 📄 License
 
