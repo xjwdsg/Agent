@@ -1,0 +1,327 @@
+[
+  {
+    "docId": "DOC-01",
+    "topic": "redis",
+    "text": "Redis 缓存穿透指大量请求查询数据库中根本不存在的 key，导致每次请求都绕过缓存直接打到 MySQL。标准防护方案包括：1）在网关或服务层接入布隆过滤器（BloomFilter）拦截必然不存在的 ID；2）对数据库查询为空的结果写入短 TTL（如 60 秒）的空值占位对象，防止同一无效 key 反复穿透。"
+  },
+  {
+    "docId": "DOC-02",
+    "topic": "redis",
+    "text": "Redis 缓存击穿是指某一个极高并发访问的热点 key 在过期瞬间失效，导致瞬时大量请求同时回源数据库。常见解法：1）使用分布式互斥锁（SET key val NX PX）只放行一个线程重建缓存，其余线程短暂休眠重试；2）采用逻辑过期方案，缓存永不物理过期，后台异步线程检测逻辑时间戳并刷新。"
+  },
+  {
+    "docId": "DOC-03",
+    "topic": "redis",
+    "text": "Redis 缓存雪崩指大批量缓存 key 在同一时间点集中过期，或 Redis 集群整体宕机，引发数据库瞬时过载崩溃。防护措施：1）为 TTL 增加随机抖动区间（如 baseTTL + random(0, 300s)）打散过期时间；2）构建多级缓存（Guava/Caffeine L1 本地缓存 + Redis L2）；3）部署 Sentinel 或 Cluster 高可用并配合熔断降级。"
+  },
+  {
+    "docId": "DOC-04",
+    "topic": "redis",
+    "text": "Redisson 分布式锁内置看门狗（Watchdog）续期机制：当调用 lock() 且未显式指定 leaseTime 时，默认锁过期时间为 30 秒，后台 Netty HashedWheelTimer 每隔 10 秒检查当前线程是否仍持有锁，若是则自动把 TTL 续期回 30 秒，防止业务执行超时导致锁提前释放。"
+  },
+  {
+    "docId": "DOC-05",
+    "topic": "redis",
+    "text": "基于 Redis Lua 脚本的令牌桶与滑动窗口限流（rate_limit.lua）利用 Redis 单线程原子执行特性，将读取计数、判断是否超限、递增并设置过期时间合并为一次原子操作，避免了高并发下 GET + INCR 非原子竞态导致的限流失效，超限时接口应返回 HTTP 429 Too Many Requests。"
+  },
+  {
+    "docId": "DOC-06",
+    "topic": "redis",
+    "text": "Redis 持久化 RDB 与 AOF 对比：RDB 通过 fork 子进程生成紧凑的二进制快照，恢复速度快但可能丢失最后一次快照后的数据；AOF 追加记录每条写命令，配合 appendfsync everysec 最多丢失 1 秒数据。生产环境推荐开启 aof-use-rdb-preamble yes 混合持久化，兼顾数据安全与重启加载速度。"
+  },
+  {
+    "docId": "DOC-07",
+    "topic": "redis",
+    "text": "Redis BigKey（如单个 String 超过 10MB 或 Hash/List 元素超过 5000 个）会阻塞单线程事件循环并引发网络带宽打满。排查可使用 redis-cli --bigkeys 或 MEMORY USAGE 命令；治理方式是将大 Hash 按子键分片拆分，删除大键时禁止直接 DEL，应改用异步非阻塞的 UNLINK 命令。"
+  },
+  {
+    "docId": "DOC-08",
+    "topic": "redis",
+    "text": "Redis HotKey（瞬时 QPS 过万的单个热点键）会导致 Redis Cluster 中单个分片节点 CPU 打满产生数据倾斜。识别可借助 redis-cli --hotkeys（需 LFU 淘汰策略）或代理层流量统计；解决方式是在应用层引入有界本地缓存（Caffeine/Guava），或给热点 key 加随机后缀打散到多个分片。"
+  },
+  {
+    "docId": "DOC-09",
+    "topic": "redis",
+    "text": "Redis Cluster 采用固定 16384 个哈希槽（Hash Slot）进行数据分片，键定位公式为 CRC16(key) mod 16384。之所以设计为 16384 而非 65536，是因为集群心跳包头部需要携带长度为 16384/8 = 2KB 的槽位位图，若用 65536 则每次心跳需占用 8KB 带宽，大幅增加 Gossip 通信开销。"
+  },
+  {
+    "docId": "DOC-10",
+    "topic": "redis",
+    "text": "Spring Boot 3 默认 Redis 客户端为基于 Netty 的 Lettuce，支持单连接多路复用。配置 spring.data.redis.lettuce.pool.max-active 控制连接池上限时，需引入 commons-pool2 依赖才能生效；若出现 RedisCommandTimeoutException，需检查是否存在慢查询 KEYS * 或网络抖动导致的连接假死。"
+  },
+  {
+    "docId": "DOC-11",
+    "topic": "redis",
+    "text": "Redis 内存达到 maxmemory 上限后触发淘汰策略：allkeys-lru 从所有键中近似淘汰最近最少使用的键；volatile-lfu 仅在设置了过期时间的键中淘汰访问频率最低的键；noeviction（默认）直接拒绝写入并返回 OOM 错误。纯缓存场景推荐 allkeys-lfu 或 allkeys-lru。"
+  },
+  {
+    "docId": "DOC-12",
+    "topic": "redis",
+    "text": "Redis Pipeline（管道）将多条命令打包一次发送到服务端，大幅减少网络 RTT 往返耗时，但不保证原子性；Redis 事务（MULTI/EXEC）保证命令按序串行执行但不支持传统关系型数据库的回滚。需要批量操作且保证强原子性时，应优先使用 Lua 脚本。"
+  },
+  {
+    "docId": "DOC-13",
+    "topic": "mysql",
+    "text": "MySQL InnoDB 聚簇索引（主键索引）的 B+Tree 叶子节点直接存储完整行数据，而二级索引叶子节点仅保存主键值。当通过二级索引查询非索引列时，需要根据叶子节点里的主键值再次检索聚簇索引，这个额外开销称为回表；主键推荐自增整型以减少页分裂并缩小二级索引体积。"
+  },
+  {
+    "docId": "DOC-14",
+    "topic": "mysql",
+    "text": "InnoDB MVCC 通过隐藏列 trx_id、roll_pointer、Undo Log 版本链与 ReadView 实现非阻塞快照读。RC（Read Committed）隔离级别下每条 SELECT 都会重新生成新的 ReadView，因此存在不可重复读；RR（Repeatable Read）隔离级别仅在事务首次快照读时生成并复用同一个 ReadView。"
+  },
+  {
+    "docId": "DOC-15",
+    "topic": "mysql",
+    "text": "InnoDB 在 RR 隔离级别下通过临键锁（Next-Key Lock = 记录锁 Record Lock + 间隙锁 Gap Lock）防止当前读（SELECT ... FOR UPDATE）出现幻读。当等值查询命中唯一索引时临键锁退化为记录锁；未命中记录时则退化为间隙锁，锁住目标值所在的开区间防止并发插入。"
+  },
+  {
+    "docId": "DOC-16",
+    "topic": "mysql",
+    "text": "MySQL 执行 ALTER TABLE DROP PRIMARY KEY 时若报错 Error 1075 (Incorrect table definition; there can be only one auto column and it must be defined as a key)，说明原主键列带有 AUTO_INCREMENT 属性。修复方式是在同一条 ALTER 语句中先用 MODIFY COLUMN 去掉自增属性，再 DROP PRIMARY KEY 并 ADD 新的联合主键。"
+  },
+  {
+    "docId": "DOC-17",
+    "topic": "mysql",
+    "text": "MySQL 报错 SQLIntegrityConstraintViolationException: Duplicate entry '1' for key 'multi_agent_session.PRIMARY' 表明表的主键被错误建成了单列主键（如仅 user_id 或仅 session_id），而非业务所需的联合主键 (user_id, session_id)。同一用户创建第二个会话时就会触发单列主键冲突。"
+  },
+  {
+    "docId": "DOC-18",
+    "topic": "mysql",
+    "text": "排查 InnoDB 死锁可执行 SHOW ENGINE INNODB STATUS 查看 LATEST DETECTED DEADLOCK 区块，重点分析两个事务各自持有的锁（HOLDS THE LOCK）和等待的锁（WAITING FOR THIS LOCK）。预防死锁的核心原则是：固定多表多行的加锁顺序、缩短事务长度、确保 UPDATE/DELETE 条件走索引避免升级为表级锁。"
+  },
+  {
+    "docId": "DOC-19",
+    "topic": "mysql",
+    "text": "InnoDB 使用两阶段提交（2PC）保证 Redo Log（物理日志，用于崩溃恢复）和 Binlog（逻辑日志，用于主从复制）的一致性：事务提交前先将 Redo Log 写入 prepare 状态，再写 Binlog 并刷盘，最后将 Redo Log 置为 commit 状态。崩溃恢复时若 Redo 处于 prepare 且 Binlog 完整则自动提交，否则回滚。"
+  },
+  {
+    "docId": "DOC-20",
+    "topic": "mysql",
+    "text": "覆盖索引（Covering Index）指查询所需的所有列都已包含在联合索引中，EXPLAIN 的 Extra 列出现 Using index，彻底省去回表 IO。索引下推（Index Condition Pushdown, ICP）则在存储引擎层直接用联合索引中的后续列过滤不满足条件的记录，大幅减少回表次数，Extra 显示 Using index condition。"
+  },
+  {
+    "docId": "DOC-21",
+    "topic": "mysql",
+    "text": "MySQL 深分页（如 SELECT * FROM chat LIMIT 1000000, 20）非常慢，因为引擎需要扫描并回表前 1000020 行后再丢弃前 100 万行。优化方案：1）游标分页，记录上一页最大主键，改为 WHERE id > last_id ORDER BY id LIMIT 20；2）延迟关联，先用覆盖索引查出 20 个主键 ID，再 JOIN 原表取完整行。"
+  },
+  {
+    "docId": "DOC-22",
+    "topic": "mysql",
+    "text": "使用 EXPLAIN 分析慢 SQL 时，type 列性能从优到劣依次为 system > const > eq_ref > ref > range > index > ALL。若出现 type=ALL（全表扫描）或 Extra 出现 Using filesort / Using temporary，应检查 WHERE 条件是否因对索引列使用函数、隐式类型转换或左模糊 LIKE '%abc' 导致索引失效。"
+  },
+  {
+    "docId": "DOC-23",
+    "topic": "mysql",
+    "text": "HikariCP 数据库连接池调优建议：maximumPoolSize 并非越大越好，经典经验公式为 (核心数 * 2) + 有效磁盘数，通常控制在 10~30 之间以减少上下文切换；排查连接未释放导致的连接池耗尽，可开启 spring.datasource.hikari.leak-detection-threshold=30000 打印超时未归还连接的堆栈。"
+  },
+  {
+    "docId": "DOC-24",
+    "topic": "mysql",
+    "text": "MyBatis-Plus 实体主键策略 @TableId(type = IdType.AUTO) 依赖数据库自增主键；若未显式声明 type，默认采用 IdType.ASSIGN_ID（雪花算法 64 位长整型），当数据库主键列定义为 INT 且未设自增时会因数值溢出报错。无单一主键的联合主键表应避免直接调用 updateById/selectById。"
+  },
+  {
+    "docId": "DOC-25",
+    "topic": "jvm",
+    "text": "G1 垃圾收集器将堆划分为多个等大 Region，通过维护 Remembered Set 追踪跨 Region 引用，并以 -XX:MaxGCPauseMillis=200 为目标优先回收垃圾比例最高的 Region（Garbage-First）。当老年代占比达到 IHOP 阈值时触发并发标记与 Mixed GC；大对象超过 Region 一半大小会进入 Humongous 区，容易引发 Full GC。"
+  },
+  {
+    "docId": "DOC-26",
+    "topic": "jvm",
+    "text": "Java 21 中的分代 ZGC（-XX:+UseZGC -XX:+ZGenerational）通过染色指针（Colored Pointers）和读屏障（Load Barrier）实现并发标记、并发转移与指针自愈，将 STW 停顿时间控制在亚毫秒级（通常小于 1ms），且停顿时间几乎不随堆内存大小增长，非常适合低延迟在线服务。"
+  },
+  {
+    "docId": "DOC-27",
+    "topic": "jvm",
+    "text": "堆外内存溢出 java.lang.OutOfMemoryError: Direct buffer memory 常见于 Netty、NIO 或高并发流式传输未及时释放 ByteBuf。JVM 参数 -XX:MaxDirectMemorySize 用于限制最大直接内存（不显式配置时默认约等于 -Xmx），排查需结合 -XX:NativeMemoryTracking=summary 与 jcmd VM.native_memory 分析。"
+  },
+  {
+    "docId": "DOC-28",
+    "topic": "jvm",
+    "text": "java.lang.OutOfMemoryError: Metaspace 表示元空间内存耗尽，通常由 CGLIB 动态代理类无限生成、反射类加载器泄漏或 Groovy/表达式脚本反复编译未缓存引起。生产环境必须显式设置 -XX:MetaspaceSize=256m 与 -XX:MaxMetaspaceSize=512m 防止元空间无界膨胀吃光宿主机物理内存。"
+  },
+  {
+    "docId": "DOC-29",
+    "topic": "jvm",
+    "text": "Java ThreadPoolExecutor 执行顺序：任务提交后先创建核心线程（corePoolSize），满后进入阻塞队列（workQueue），队列满后再扩容至 maximumPoolSize，最后触发拒绝策略（RejectedExecutionHandler）。线上严禁使用 Executors.newFixedThreadPool（无界 LinkedBlockingQueue 易 OOM），推荐自定义有界队列并按场景选 CallerRunsPolicy 削峰。"
+  },
+  {
+    "docId": "DOC-30",
+    "topic": "jvm",
+    "text": "CompletableFuture.supplyAsync 若不传入自定义线程池，默认共用全局 ForkJoinPool.commonPool()（线程数为 CPU 核数减 1）。一旦在公共池中执行数据库查询、HTTP 调用或 LLM 同步等待等阻塞 IO，会瞬间饿死整个应用的并行流与其他异步任务，必须传入独立的 IO 型线程池隔离。"
+  },
+  {
+    "docId": "DOC-31",
+    "topic": "jvm",
+    "text": "ReentrantReadWriteLock 支持读读并发、读写互斥与写写互斥，适合像 LuceneBm25Index 这样读多写少的场景。需要注意的是它支持锁降级（先持写锁再获读锁，随后释放写锁），但严禁锁升级（持有读锁时直接申请写锁会立即导致自身死锁）。"
+  },
+  {
+    "docId": "DOC-32",
+    "topic": "jvm",
+    "text": "ThreadLocal 在线程池复用场景下极易发生内存泄漏与上下文串线：ThreadLocalMap 的 Entry 仅对 Key 持弱引用，但 Value 仍是强引用，线程不销毁则 Value 永远无法回收。因此像 ReactAgentContext、TraceIdFilter 这类上下文，必须在 try-finally 块中严格调用 remove() 清理。"
+  },
+  {
+    "docId": "DOC-33",
+    "topic": "jvm",
+    "text": "Java volatile 关键字通过插入内存屏障（StoreStore/StoreLoad/LoadLoad/LoadStore）保证变量的可见性与禁止指令重排，遵循 Happens-Before 原则，但不保证复合操作（如 count++）的原子性。计数场景应使用 AtomicInteger（基于 Unsafe CAS）或高并发下性能更好的 LongAdder（分段累加）。"
+  },
+  {
+    "docId": "DOC-34",
+    "topic": "jvm",
+    "text": "Java 8 的 ConcurrentHashMap 摒弃了 Java 7 的 Segment 分段锁，改为 Node 数组 + 链表 + 红黑树结构，插入空槽位使用 CAS 无锁操作，发生哈希冲突时仅用 synchronized 锁住当前桶的头节点，大幅降低锁粒度并提升高并发读写吞吐量。"
+  },
+  {
+    "docId": "DOC-35",
+    "topic": "jvm",
+    "text": "Java 21 虚拟线程（Virtual Threads）由 JVM 调度在少量载体线程（Carrier Thread）上运行，遇到阻塞 IO 会自动卸载挂载。但若在 synchronized 同步块内执行阻塞 IO，虚拟线程会被钉住（Pinning）在载体线程上无法卸载，导致并发吞吐退化，高并发阻塞场景应改用 ReentrantLock。"
+  },
+  {
+    "docId": "DOC-36",
+    "topic": "jvm",
+    "text": "JVM 安全点（SafePoint）用于 GC 根枚举和线程栈抓取，所有应用线程必须运行到方法调用、循环回边或异常跳转等安全点才能暂停。若存在超长可数循环（int 计数器且无方法调用），会导致其他线程长时间等待该线程进入安全点，引发 Time-To-Safepoint（TTSP）毛刺。"
+  },
+  {
+    "docId": "DOC-37",
+    "topic": "spring",
+    "text": "Spring MVC（Tomcat）原生支持 Controller 返回 Reactor Flux 实现 SSE 异步流式推送，底层通过 Servlet 3.1 AsyncContext 写出数据，无需引入 WebFlux 即可兼容阻塞式 MyBatis-Plus/JDBC；若强行改用纯 Netty WebFlux 却在 EventLoop 线程里执行 JDBC 同步查库，会导致 Netty 线程阻塞、整个网关雪崩。"
+  },
+  {
+    "docId": "DOC-38",
+    "topic": "spring",
+    "text": "Spring Boot 3 中，多文档 YAML（用 --- 分隔）按从上到下的顺序加载，后续文档的优先级高于前面文档的 spring.config.import。如果把 spring.config.import: classpath:application-local.yaml 写在第一段而 --- 后面又定义了同名属性（如 jwt.secretKey），主文件就会反向覆盖本地配置导致启动绑定失败。"
+  },
+  {
+    "docId": "DOC-39",
+    "topic": "spring",
+    "text": "无状态 JWT 认证存在“用户主动登出后 token 在有效期内仍可重放”的经典缺陷。加固方案是：签发 JWT 时写入唯一标识 jti，缩短过期时间至 12 小时；用户登出时把 jti 写入 Redis 黑名单并设置 TTL 等于 token 剩余有效期，AuthInterceptor 每次鉴权先查黑名单，命中立即返回 401。"
+  },
+  {
+    "docId": "DOC-40",
+    "topic": "spring",
+    "text": "用户密码严禁明文或无盐 MD5/SHA256 存储，应使用 BCrypt（如 spring-security-crypto 的 BCryptPasswordEncoder）。BCrypt 内置随机盐并自带可调计算成本因子（默认 strength=10），能极大拖慢离线彩虹表和 GPU 暴力破解速度，且密文自带算法版本与盐值无需额外建盐列。"
+  },
+  {
+    "docId": "DOC-41",
+    "topic": "spring",
+    "text": "配置 CORS 跨域响应头时，规范严禁同时设置 Access-Control-Allow-Origin: * 与 Access-Control-Allow-Credentials: true，浏览器会直接拦截请求。安全做法是在 CorsFilter 中维护明确的 Origin 白名单集合，仅当请求头 Origin 命中白名单时才动态回显该 Origin。"
+  },
+  {
+    "docId": "DOC-42",
+    "topic": "spring",
+    "text": "Spring @Transactional 基于 AOP 动态代理实现，常见失效场景包括：1）同类内部方法直接 this.methodB() 自调用绕过代理；2）方法被声明为 private 或 final；3）异常被 try-catch 吞掉未重新抛出；4）抛出受检异常（Checked Exception）但未显式指定 rollbackFor = Exception.class。"
+  },
+  {
+    "docId": "DOC-43",
+    "topic": "spring",
+    "text": "Spring Boot 3.2 不再默认捆绑 Bean Validation，必须显式引入 spring-boot-starter-validation 才能使 @Valid、@NotBlank、@Size 生效。校验失败时 Spring 抛出 MethodArgumentNotValidException，应由 @RestControllerAdvice 全局异常处理器统一捕获并转为标准错误码响应。"
+  },
+  {
+    "docId": "DOC-44",
+    "topic": "spring",
+    "text": "分布式链路追踪可通过 TraceIdFilter（OncePerRequestFilter）在请求入口读取或生成 X-Trace-Id，放入 SLF4J MDC（MDC.put(\"traceId\", traceId)）并回写响应头，同时在 logback-spring.xml 的 pattern 中打印 %X{traceId}。关键点是在 finally 中必须执行 MDC.clear() 防止 Tomcat 线程复用污染日志。"
+  },
+  {
+    "docId": "DOC-45",
+    "topic": "spring",
+    "text": "通过 spring-boot-starter-actuator 与 micrometer-registry-prometheus 暴露 /actuator/health 与 /actuator/prometheus 端点，可使用 Metrics.counter(\"llm.chat.tokens\").increment(n) 采集大模型调用次数、Token 消耗与 RAG 缓存命中率，便于接入 Grafana 监控看板与成本核算。"
+  },
+  {
+    "docId": "DOC-46",
+    "topic": "spring",
+    "text": "接口鉴权拦截器（AuthInterceptor）应遵循 deny-by-default（默认拒绝）原则，而不是按路径黑名单拦截。仅对 /login、/register、/sendEmail、/actuator/health 等极少数公开端点放行；并且所有业务接口必须从已验签的 token 解析 userId 注入 request attribute，严禁信任客户端传入的 userId 防止 IDOR 越权。"
+  },
+  {
+    "docId": "DOC-47",
+    "topic": "spring",
+    "text": "Spring 解决单例 Bean 字段/Setter 循环依赖依赖三级缓存：一级缓存 singletonObjects 存成品 Bean，二级缓存 earlySingletonObjects 存半成品早期代理，三级缓存 singletonFactories 存 ObjectFactory 用于延迟生成 AOP 代理。注意构造器注入造成的循环依赖无法被三级缓存解决，会直接报错。"
+  },
+  {
+    "docId": "DOC-48",
+    "topic": "spring",
+    "text": "Logback 生产日志规范：通过 AsyncAppender 异步刷盘避免高并发同步写磁盘阻塞业务线程；使用 SizeAndTimeBasedRollingPolicy 按天且按单文件大小（如 100MB）滚动归档压缩为 .gz；同时配置独立的 ThresholdFilter(ERROR) 将异常日志单独写入 app-error.log，方便告警采集。"
+  },
+  {
+    "docId": "DOC-49",
+    "topic": "sandbox",
+    "text": "DockerContainerPool 采用 exec-based 预热容器池模式：应用启动时预热 MIN_IDLE 个常驻运行容器（CMD=sleep），执行代码时通过 LinkedBlockingQueue 借出容器并用 docker exec 运行命令，省去每次 docker create/start/rm 的秒级冷启动开销；单容器达到最大复用次数 CONTAINER_MAX_USE_COUNT=30 或存活超 60 分钟时由后台维护线程自动驱逐重建。"
+  },
+  {
+    "docId": "DOC-50",
+    "topic": "sandbox",
+    "text": "Docker 沙箱容器安全加固中，capDrop(ALL) 用于剥离容器内进程的全部 Linux Capabilities（如 CAP_SYS_ADMIN、CAP_NET_RAW、CAP_SYS_PTRACE），即使容器内代码尝试提权或伪造原始网络数据包，也会被内核直接拒绝，极大压缩容器逃逸攻击面。"
+  },
+  {
+    "docId": "DOC-51",
+    "topic": "sandbox",
+    "text": "Seccomp（Secure Computing Mode）在 Linux 内核层拦截高危系统调用。项目通过内联加载 seccomp-java-sandbox.json 策略文件，默认拒绝 ptrace、mount、unshare、reboot、kexec_load 等危险 syscall，仅放行 Java/Python/Node 正常编译运行所需的最小系统调用集合。"
+  },
+  {
+    "docId": "DOC-52",
+    "topic": "sandbox",
+    "text": "沙箱容器启用只读根文件系统（withReadonlyRootfs(true)）后，恶意脚本无法篡改 /etc、/usr、/bin 等系统目录持久化后门；同时仅挂载有限大小的 tmpfs 到 /tmp 供编译中间产物使用，并绑定非 root 用户 UID 运行，防止容器内 root 权限映射到宿主机。"
+  },
+  {
+    "docId": "DOC-53",
+    "topic": "sandbox",
+    "text": "CmdTool 采用 DSL 化工具设计：不再向大模型暴露任意 bash/sh 执行入口，而是拆分为结构化动作 runScript、gitOperation、installDependency 与 runTest。所有命令行参数均由后端校验转义后拼装，阻断模型被 Prompt Injection 诱导执行反弹 Shell 或删库命令。"
+  },
+  {
+    "docId": "DOC-54",
+    "topic": "sandbox",
+    "text": "CommandWhitelistValidator 作为沙箱命令层的纵深防御，会对整条命令进行子命令词法拆解：拦截未在白名单内的可执行程序，禁止 sh -c / bash -c 间接执行、禁止反引号与 $(...) 命令替换、禁止管道重定向绕过，并对 rm/cp 等文件命令强制约束操作路径必须位于 /workspace 内。"
+  },
+  {
+    "docId": "DOC-55",
+    "topic": "sandbox",
+    "text": "配置项 test-sandbox.git.allowed-remotes（默认 github.com,gitee.com,gitlab.com）用于限制 gitOperation(action=push) 允许推送的远程仓库域名白名单。在执行 git push 前后端会校验 origin 远端 URL 域名是否在白名单内，防止恶意指令将工作区代码外泄到攻击者私有仓库。"
+  },
+  {
+    "docId": "DOC-56",
+    "topic": "sandbox",
+    "text": "沙箱容器执行输出在回传给大模型和前端前必须经过统一脱敏与截断：通过正则匹配将 sk- 开头的 API Key、AKIA 开头的云访问密钥、内网 IP 及 PEM 私钥打码替换为 [REDACTED]，并将超长输出截断至 MAX_OUTPUT_CHARS=20000 字符，既防敏感凭据外泄又防撑爆模型上下文。"
+  },
+  {
+    "docId": "DOC-57",
+    "topic": "sandbox",
+    "text": "WorkspaceGuard 路径穿越守卫对所有 LLM 文件工具（ReadFile/WriteFile/ChangeFile/SearchFile）的输入路径做 canonicalize 规范化与前缀校验：拒绝包含 .. 越界、绝对路径逃逸及软链接（Symlink）指向工作区外部的读写请求，确保 AI 只能在配置的 workspace.path 目录树内活动。"
+  },
+  {
+    "docId": "DOC-58",
+    "topic": "rag",
+    "text": "QueryRewritingTransformer 在 RAG 检索前利用大语言模型将用户的口语化、指代不明或多轮省略问题，改写为信息完整、术语规范的标准检索问句，显著提升后续向量检索与 BM25 词法检索的召回准确率。"
+  },
+  {
+    "docId": "DOC-59",
+    "topic": "rag",
+    "text": "Qdrant 向量数据库默认采用 HNSW（Hierarchical Navigable Small World）多层图索引实现近似最近邻搜索（ANN）。使用 text-embedding-v4 生成 1536 维向量并按余弦相似度检索，擅长捕捉同义改写与语义相似性，但对罕见专有名词、错误码与精确配置键的字面匹配较弱。"
+  },
+  {
+    "docId": "DOC-60",
+    "topic": "rag",
+    "text": "LuceneBm25Index 基于 Apache Lucene 9 与 CJKAnalyzer（中文二元分词）+ BM25Similarity 构建本地倒排索引。BM25 根据词频饱和度（TF）与逆文档频率（IDF）精准打分，对报错码、类名、参数名等精确字面查询召回极准，与向量检索形成天然互补。"
+  },
+  {
+    "docId": "DOC-61",
+    "topic": "rag",
+    "text": "倒数排名融合算法（RRF, Reciprocal Rank Fusion）无需对向量余弦分和 BM25 无界分做量纲归一化，仅依据各文档在两路召回中的排序位次计算融合分 score = sum(1 / (k + rank))（平滑常数 rrf-k=60）。同时命中两路的文档会获得双倍累加分并按文本去重排到前列。"
+  },
+  {
+    "docId": "DOC-62",
+    "topic": "rag",
+    "text": "粗排双路召回得到候选集（hybrid-max-results=15）后，交由 Cross-Encoder 重排模型（DashScope qwen3-vl-rerank）对 Query 与每个候选段落做深度交叉注意力交互打分，相比双塔 Embedding 语义判别力强得多，能把最贴合答案的段落精准推到 Top-1 并过滤低于 rerankingMinScore 的低相关噪声。"
+  },
+  {
+    "docId": "DOC-63",
+    "topic": "rag",
+    "text": "Code Agent 的 Plan-and-Execute 编排器（Executor）先由 CodePlanner 生成 JSON 步骤清单，再由 CodeExecutor 逐步执行并累积上下文；当某一步执行失败时触发动态重规划，但通过 MAX_REPLAN=3 硬上限熔断，防止模型在同一错误上反复重规划陷入无限循环和 Token 烧钱。"
+  },
+  {
+    "docId": "DOC-64",
+    "topic": "rag",
+    "text": "长对话记忆治理采用 TokenWindowChatMemory 配合 CompressingChatMemoryStore：当窗口内消息累计 Token 超过 CompressingTokenThreshold（默认 800，ReactAgent 专用窗口开到 8000）时，触发 LLM 将早期历史压缩为结构化摘要存入 conclusion 表，同时配置 alwaysKeepSystemMessageFirst=true 防止系统人设被滑窗挤掉。"
+  },
+  {
+    "docId": "DOC-65",
+    "topic": "rag",
+    "text": "ReactAgentImp 执行 Skill 工具循环时，放弃了流式模型直接调用工具的方案（qwen3.5-flash 流式工具循环偶发不收敛死循环），改为后台线程运行同步 ChatModel 保证工具结果可靠回传，同时通过 ThreadLocal 绑定的 ReactAgentEventBus（Sinks.Many）将每轮思考文本与工具进度实时以 SSE 推流给前端。"
+  }
+]

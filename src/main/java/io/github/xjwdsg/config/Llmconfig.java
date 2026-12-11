@@ -9,6 +9,7 @@ import io.github.xjwdsg.config.PropertyConfig.*;
 import io.github.xjwdsg.dto.ChatTransferData;
 import io.github.xjwdsg.multiAgent.agent.Compressor;
 import io.github.xjwdsg.service.LuceneBm25Index;
+import io.github.xjwdsg.utils.RrfMerger;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.mcp.McpToolProvider;
 import dev.langchain4j.mcp.client.*;
@@ -142,7 +143,7 @@ public class Llmconfig {
         return query -> {
             List<Content> vectorResults = vectorRetriever.retrieve(query);
             List<Content> bm25Results = luceneBm25Index.search(query == null ? null : query.text(), 15);
-            return rrfMerge(vectorResults, bm25Results, hybridMaxResults);
+            return RrfMerger.merge(vectorResults, bm25Results, rrfK, hybridMaxResults);
         };
     }
 
@@ -208,71 +209,6 @@ public class Llmconfig {
                 .systemMessageProvider(memoryId -> systemMessage)
 //                .toolProvider(toolProvider)
                 .build();
-    }
-
-    private List<Content> rrfMerge(List<Content> vectorResults, List<Content> bm25Results, int maxResults) {
-        HashMap<String, RrfEntry> scored = new HashMap<>();
-        addRrfScores(scored, vectorResults);
-        addRrfScores(scored, bm25Results);
-
-        List<RrfEntry> entries = new ArrayList<>(scored.values());
-        entries.sort(Comparator.comparingDouble(RrfEntry::score).reversed());
-
-        List<Content> results = new ArrayList<>(Math.min(maxResults, entries.size()));
-        for (RrfEntry entry : entries) {
-            if (results.size() >= maxResults) {
-                break;
-            }
-            results.add(entry.content());
-        }
-        return results;
-    }
-
-    private void addRrfScores(HashMap<String, RrfEntry> scored, List<Content> contents) {
-        if (contents == null || contents.isEmpty()) {
-            return;
-        }
-        int rank = 1;
-        for (Content content : contents) {
-            String key = contentKey(content);
-            if (key.isEmpty()) {
-                rank++;
-                continue;
-            }
-            RrfEntry entry = scored.computeIfAbsent(key, k -> new RrfEntry(content));
-            entry.addScore(1.0 / (rrfK + rank));
-            rank++;
-        }
-    }
-
-    private String contentKey(Content content) {
-        if (content == null || content.textSegment() == null) {
-            return "";
-        }
-        // 直接使用文本内容作为去重依据，防止向量库和BM25库元数据不一致导致同一个段落被当成两个不同的结果
-        String text = content.textSegment().text();
-        return text == null ? "" : text.trim();
-    }
-
-    private static final class RrfEntry {
-        private final Content content;
-        private double score;
-
-        private RrfEntry(Content content) {
-            this.content = content;
-        }
-
-        private void addScore(double delta) {
-            this.score += delta;
-        }
-
-        private double score() {
-            return score;
-        }
-
-        private Content content() {
-            return content;
-        }
     }
 
     @Bean

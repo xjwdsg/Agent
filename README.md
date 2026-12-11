@@ -88,7 +88,7 @@
 | 存储 | MySQL（会话/消息/技能）· Redis（缓存/限流/黑名单）· Qdrant（向量）· Lucene（BM25） |
 | 执行沙箱 | docker-java · Docker 容器池（预热/复用/驱逐）· test-runner.sh 多语言测试 |
 | 可观测性 | SLF4J + Logback（异步/滚动/error 分离）· traceId/MDC · Actuator + Micrometer + Prometheus |
-| 测试 | JUnit 5 · 49 个用例（纯单元，无外部依赖） |
+| 测试 | JUnit 5 · 52 个纯单元测试（无外部依赖）+ RAG 消融评测基准（`@Tag("benchmark")`） |
 
 ## 🚀 快速开始
 
@@ -183,13 +183,32 @@ curl http://localhost:8080/actuator/health
 mvn test
 ```
 
-当前 49 个用例全部为纯单元/轻集成测试（不依赖 Redis/Qdrant/MySQL/Docker），覆盖：
+当前 52 个用例全部为纯单元/轻集成测试（默认跳过 `@Tag("benchmark")`，不依赖 Redis/Qdrant/MySQL/Docker），覆盖：
 
 - JWT 生成/解析/过期/篡改/jti（`TokenUtilTest`）
 - 沙箱命令白名单：绕过拦截、`-c` 拦截、rm 路径约束（`CommandWhitelistValidatorTest`）
 - 路径穿越守卫（`WorkspaceGuardTest`）· 文件类型校验（`FileUtilTest`）
 - DTO 参数校验约束（`DtoValidationTest`）· 错误码枚举（`ErrorCodeBizExceptionTest`）
-- L1 缓存并发（`CacheServiceTest`）· Lucene BM25 读写删（`LuceneBm25IndexTest`）
+- L1 缓存并发（`CacheServiceTest`）· Lucene BM25 读写删（`LuceneBm25IndexTest`）· RRF 倒数排名融合（`RrfMergerTest`）
+
+### 📊 RAG 检索消融评测（Benchmark）
+
+项目内置了 65 条技术语料 + 50 条分层评测集（精确词 20 条 / 语义改写 20 条 / 混合干扰 10 条），使用独立临时 Qdrant 集合与临时 Lucene 目录隔离评测（不污染正式数据）：
+
+```bash
+mvn test -Dtest=RagRetrievalBenchmarkTest -Dgroups=benchmark -Dtest.excludedGroups=
+```
+
+实测结果（`text-embedding-v4` + `Lucene BM25` + `RRF(k=60)` + `qwen3-vl-rerank`）：
+
+| 检索策略 | Hit@1 (Top-1 准确率) | Hit@5 (Recall@5) | MRR@5 | Avg Latency (ms) | P95 Latency (ms) |
+|---|---:|---:|---:|---:|---:|
+| 仅向量召回 (Qdrant) | 98.0% (49/50) | 100.0% (50/50) | 0.9900 | 210.0 | 307 |
+| 仅词法召回 (Lucene BM25) | 80.0% (40/50) | 92.0% (46/50) | 0.8517 | 3.4 | 5 |
+| 双路召回 + RRF (`k=60`) | 88.0% (44/50) | 96.0% (48/50) | 0.9107 | 213.5 | 309 |
+| **双路 + RRF + Rerank** | **100.0% (50/50)** | **100.0% (50/50)** | **1.0000** | 458.3 | 576 |
+
+> 消融结论：等权 RRF 在纯语义改写题上会受 BM25 词法噪声短暂稀释（Hit@1 88.0%），叠加 Cross-Encoder Rerank 后将 Top-1 准确率拉升至 **100.0%（+12.0%）**、MRR@5 达 **1.0000**，且验证线上 `rerankingMinScore=0.8` 阈值无正样本误杀。
 
 ## 🔐 安全设计
 
@@ -221,7 +240,7 @@ src/main/java/io/github/xjwdsg/
 ├── Filter/            # CORS 白名单 / traceId
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
-src/test/java/io/github/xjwdsg/   # 单元测试（49 用例）
+src/test/java/io/github/xjwdsg/   # 单元测试（52 用例）与 RAG Benchmark 评测
 docs/                  # 数据库初始化脚本与演示截图
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
