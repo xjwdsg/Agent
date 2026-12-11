@@ -1,8 +1,6 @@
 spring:
   config:
     import: classpath:application-local.yaml
----
-spring:
   data:
     redis:
       host: ${redis.host:${REDIS_HOST:127.0.0.1}}
@@ -39,7 +37,6 @@ lucene:
   bm25:
     index-path: ./data/lucene-bm25
 
----
 #配置ChatModel
 chat-model:
   modelName: qwen3.5-flash
@@ -49,7 +46,6 @@ chat-model:
   # 之前 1024 太小，工具循环"思考+工具调用"或长总结易被截断/变空导致收尾失败；与工具窗口一致调到 12000
   maxTokens: 12000
   timeOut: 120
----
 #配置ScoringModel 实现rerank
 scoring:
   modelName: qwen3-vl-rerank
@@ -95,9 +91,9 @@ qdrant:
 
 #JWT配置
 jwt:
-  # 密钥优先从 application-local.yaml 的 jwt.secret-key 读取，其次环境变量 JWT_SECRET_KEY
+  # 密钥优先从 application-local.yaml 的 jwt.secret-key 覆盖，未配置时回退环境变量 JWT_SECRET_KEY
   # 不提供兜底默认值：缺失即启动失败（fail-fast），避免可预测密钥导致 token 可被伪造
-  secretKey: ${jwt.secret-key:${JWT_SECRET_KEY}}
+  secretKey: ${JWT_SECRET_KEY}
   # 有效时长（毫秒）：12 小时 = 43200000。缩短有效期缩小 token 泄露后的重放窗口（原 7 天）
   expire: 43200000
 
