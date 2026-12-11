@@ -97,7 +97,7 @@ git clone <your-repo-url> && cd ai-coding-agent
 
 # 复制本地配置模板并填入真实密钥（该文件已被 .gitignore 忽略，不会入库）
 cp src/main/resources/application-local.example.yaml src/main/resources/application-local.yaml
-# 编辑 application-local.yaml：redis/mail/mysql/baidu/jwt/workspace 路径
+# 编辑 application-local.yaml：qwen/redis/mail/mysql/baidu/jwt/workspace 路径
 ```
 
 ### 2. 启动依赖（Docker）
@@ -134,16 +134,20 @@ curl http://localhost:8080/actuator/health
 
 ## ⚙️ 配置说明
 
-密钥类配置统一走 **环境变量 / `application-local.yaml`**（模板见 `application-local.example.yaml`）：
+应用启动时**强制要求**存在 `src/main/resources/application-local.yaml`（请先从 `application-local.example.yaml` 复制生成，该文件已被 `.gitignore` 忽略，不会入库）。各项配置优先读取 `application-local.yaml`，未配置时可回退至对应环境变量：
 
-| 配置项 | 说明 | 示例 |
-|---|---|---|
-| `REDIS_PASSWORD` / `MAIL_USERNAME` / `MAIL_PASSWORD` / `DB_USERNAME` / `DB_PASSWORD` | 中间件与 SMTP 凭据 | — |
-| `QWEN_API_KEY` / `BAIDU_MAP_API_KEY` | DashScope / 百度地图 Key | — |
-| `JWT_SECRET_KEY` | JWT 签名密钥（≥32 字节，启动强校验） | `openssl rand -hex 64` |
-| `WORKSPACE_PATH` | AI 文件工具工作目录（沙箱挂载源） | `D:/workspace` 或 `./workspace` |
-| `test-sandbox.image / m2-cache / workspace` | 沙箱镜像、Maven 缓存、挂载目录 | — |
-| `app.startup-check.enabled` | 是否强校验 Redis/Qdrant 就绪（开发可关） | `true` |
+| `application-local.yaml` 键 | 对应环境变量 | 说明 | 示例 |
+|---|---|---|---|
+| `qwen` | `QWEN_API_KEY` | 阿里云 DashScope API Key（Chat / Embedding / Rerank 共用） | `sk-xxx` |
+| `mysql.url` / `mysql.username` / `mysql.password` | `DB_URL` / `DB_USERNAME` / `DB_PASSWORD` | MySQL 连接串与凭据 | `jdbc:mysql://localhost:3306/car?...` |
+| `redis.host` / `redis.port` / `redis.password` | `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | Redis 连接信息与密码 | `127.0.0.1` / `6379` |
+| `mail.username` / `mail.password` | `MAIL_USERNAME` / `MAIL_PASSWORD` | SMTP 邮箱账号与授权码 | — |
+| `jwt.secret-key` | `JWT_SECRET_KEY` | JWT 签名密钥（≥32 字节，启动强校验） | `openssl rand -hex 64` |
+| `baidu.api-key` | `BAIDU_MAP_API_KEY` | 百度地图 Key（可选，不用可留空） | — |
+| `workspace-path` | `WORKSPACE_PATH` | AI 文件工具工作目录（沙箱挂载源） | `D:/workspace` 或 `./workspace` |
+| `m2-cache-path` / `skill-path` | `M2_CACHE_PATH` / `SKILL_PATH` | Maven 缓存目录 / 技能目录 | `./m2-cache` |
+| `app.upload-dir` | `UPLOAD_DIR` | 上传文件存储目录 | `./upload` |
+| `app.startup-check.enabled` | `APP_STARTUP_CHECK_ENABLED` | 是否强校验 Redis/Qdrant 就绪（开发可关） | `true` |
 
 环境（profile）通过启动参数显式激活：`--spring.profiles.active=dev`（本地）/ `=prod`（生产）。
 
