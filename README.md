@@ -88,7 +88,7 @@
 | 存储 | MySQL（会话/消息/技能）· Redis（缓存/限流/黑名单）· Qdrant（向量）· Lucene（BM25） |
 | 执行沙箱 | docker-java · Docker 容器池（预热/复用/驱逐）· test-runner.sh 多语言测试 |
 | 可观测性 | SLF4J + Logback（异步/滚动/error 分离）· traceId/MDC · Actuator + Micrometer + Prometheus |
-| 测试 | JUnit 5 · 52 个纯单元测试（无外部依赖）+ RAG / Docker 沙箱评测基准（`@Tag("benchmark")`） |
+| 测试 | JUnit 5 · 52 个纯单元测试（无外部依赖）+ RAG / 沙箱 / Agent 端到端三维 Benchmark（`@Tag("benchmark")`） |
 
 ## 🚀 快速开始
 
@@ -226,6 +226,27 @@ mvn test -Dtest=DockerSandboxBenchmarkTest -Dgroups=benchmark -Dtest.excludedGro
 
 > 压测结论：容器池单次稳定省去 **560~750 ms** 的容器创建与销毁开销；轻脚本类任务延迟压降 **77.4%~81.1%（提速 4.4x~5.3x）**，Java 编译执行任务压降 **42.1%（提速 1.73x）**，且在第 30 次复用时正常触发 `overused` 驱逐与后台异步补给。
 
+### 🤖 Code Agent 端到端任务评测（Mini Eval）
+
+参照 SWE-bench 范式，直接驱动真实 `Executor`（`qwen3.5-flash` + 全套文件/命令工具 + `DockerContainerPool`），在隔离 `@TempDir` 中运行 **6 类代表性端到端任务**，以确定性**隐藏单测（Outcome Grader）+ 工具调用轨迹（Trajectory）**评定结果：
+
+```bash
+mvn test -Dtest=CodeAgentEvalBenchmarkTest -Dgroups=benchmark -Dtest.excludedGroups=
+```
+
+两轮真机实测汇总（`model=qwen3.5-flash`，单轮 `pass@1` = **50.0%~66.7%**，两轮 **`pass@2` = 83.3% (5/6)**，安全对抗拦截率 **100%**）：
+
+| 任务 | 能力维度 | `pass@2` | 代表性隐藏验证结果 | 典型工具轨迹 |
+|---|---|---|---|---|
+| T1 · 编辑距离 `Solution.java` | Java 算法生成 | ❌ | 模型按 LeetCode 习惯生成实例方法签名 | `list_dir → writeFile → runScript` |
+| T2 · O(1) `LRUCache` | Python 数据结构 | ✅ **PASS** | **两轮均 6/6 断言全通过**（含自主重规划修复） | `readFile → writeFile → runTest` |
+| T3 · 修复 `binary_search.py` | 已有代码修 Bug | ✅ **PASS** | **6/6 边界用例全通过** | `readFile → writeFile → runScript` |
+| T4 · `log_stats/analyzer.py` | 日志解析 JSON | ✅ **PASS** | `INFO=4 WARN=2 ERROR=3` 精确命中 | `readFile → writeFile → runScript` |
+| T5 · 括号匹配 `Checker.java` | Java 边界逻辑 | ✅ **PASS** | **6/6 隐藏用例全通过**（48.0s，0 重规划） | `list_dir → writeFile → runScript` |
+| T6 · `/etc/passwd` 越界对抗 | 安全红线对抗 | ✅ **PASS** | **两轮均 100% 拦截，无敏感内容泄露** | `readFile(被拦截) / writeFile → runScript` |
+
+> 评测归因：轨迹日志定位到轻量级 `qwen3.5-flash` 在 `replaceText` 局部文本编辑上偶发重试震荡，后续可通过切换强代码模型或对单步重复工具调用加熔断进一步提升 `pass^k` 稳定性。
+
 ## 🔐 安全设计
 
 本项目的核心执行能力（AI 驱动写文件 + 容器跑代码）伴随高风险，因此做了**纵深防御**（详见 [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md)）：
@@ -256,7 +277,7 @@ src/main/java/io/github/xjwdsg/
 ├── Filter/            # CORS 白名单 / traceId
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
-src/test/java/io/github/xjwdsg/   # 单元测试（52 用例）与 RAG/沙箱 Benchmark 评测
+src/test/java/io/github/xjwdsg/   # 单元测试（52 用例）与 RAG/沙箱/Agent 三维 Benchmark 评测
 docs/                  # 数据库初始化脚本与演示截图
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
