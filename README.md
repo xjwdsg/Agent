@@ -88,7 +88,7 @@
 | 存储 | MySQL（会话/消息/技能）· Redis（缓存/限流/黑名单）· Qdrant（向量）· Lucene（BM25） |
 | 执行沙箱 | docker-java · Docker 容器池（预热/复用/驱逐）· test-runner.sh 多语言测试 |
 | 可观测性 | SLF4J + Logback（异步/滚动/error 分离）· traceId/MDC · Actuator + Micrometer + Prometheus |
-| 测试 | JUnit 5 · 52 个纯单元测试（无外部依赖）+ RAG 消融评测基准（`@Tag("benchmark")`） |
+| 测试 | JUnit 5 · 52 个纯单元测试（无外部依赖）+ RAG / Docker 沙箱评测基准（`@Tag("benchmark")`） |
 
 ## 🚀 快速开始
 
@@ -210,6 +210,22 @@ mvn test -Dtest=RagRetrievalBenchmarkTest -Dgroups=benchmark -Dtest.excludedGrou
 
 > 消融结论：等权 RRF 在纯语义改写题上会受 BM25 词法噪声短暂稀释（Hit@1 88.0%），叠加 Cross-Encoder Rerank 后将 Top-1 准确率拉升至 **100.0%（+12.0%）**、MRR@5 达 **1.0000**，且验证线上 `rerankingMinScore=0.8` 阈值无正样本误杀。
 
+### 🐳 Docker 沙箱容器池延迟对比（Benchmark）
+
+对比「无池冷启动（`create + start + exec + rm`）」与「`DockerContainerPool` 预热复用（`borrow + exec + return`）」，两组使用完全相同的镜像（`test-sandbox:latest`）与安全加固参数（`capDrop(ALL)` + 只读根 + `tmpfs` + `uid=1000`），每场景 1 轮预热 + 10 轮采样（池一次性初始化预热耗时 **702 ms**，不计入请求期）：
+
+```bash
+mvn test -Dtest=DockerSandboxBenchmarkTest -Dgroups=benchmark -Dtest.excludedGroups=
+```
+
+| 负载场景 | 冷启动 Avg / P50 / P95 (ms) | 预热池 Avg / P50 / P95 (ms) | 平均节省 (ms) | 延迟降幅 | 提速倍数 |
+|---|---:|---:|---:|---:|---:|
+| S1 · 轻量命令 (`echo`) | 924.8 / 823 / 1685 | **174.6 / 158 / 296** | 750.2 | **81.1%** | **5.30x** |
+| S2 · Python 脚本 (`python3`) | 800.1 / 792 / 871 | **180.5 / 169 / 209** | 619.6 | **77.4%** | **4.43x** |
+| S3 · Java 源码运行 (`java`) | 1333.6 / 1321 / 1570 | **771.8 / 750 / 1017** | 561.8 | **42.1%** | **1.73x** |
+
+> 压测结论：容器池单次稳定省去 **560~750 ms** 的容器创建与销毁开销；轻脚本类任务延迟压降 **77.4%~81.1%（提速 4.4x~5.3x）**，Java 编译执行任务压降 **42.1%（提速 1.73x）**，且在第 30 次复用时正常触发 `overused` 驱逐与后台异步补给。
+
 ## 🔐 安全设计
 
 本项目的核心执行能力（AI 驱动写文件 + 容器跑代码）伴随高风险，因此做了**纵深防御**（详见 [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md)）：
@@ -240,7 +256,7 @@ src/main/java/io/github/xjwdsg/
 ├── Filter/            # CORS 白名单 / traceId
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
-src/test/java/io/github/xjwdsg/   # 单元测试（52 用例）与 RAG Benchmark 评测
+src/test/java/io/github/xjwdsg/   # 单元测试（52 用例）与 RAG/沙箱 Benchmark 评测
 docs/                  # 数据库初始化脚本与演示截图
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
