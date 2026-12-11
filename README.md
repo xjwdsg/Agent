@@ -16,6 +16,7 @@
 ## 目录
 
 - [✨ 功能特性](#-功能特性)
+- [🖼️ 效果展示](#️-效果展示)
 - [🏗️ 架构总览](#️-架构总览)
 - [🛠️ 技术栈](#️-技术栈)
 - [🚀 快速开始](#-快速开始)
@@ -38,6 +39,18 @@
 - **⏱️ 全链路流式**：对话、工具调用进度、多智能体发言均以 SSE 流式推送
 - **🧠 记忆体系**：会话级 token 窗口记忆 + LLM 压缩（防爆上下文）+ CodeAgent 任务记忆
 - **🔐 沙箱安全纵深**：Docker 容器 capDrop + 只读根 + 非 root + 命令白名单 + DSL 化工具 + 输出脱敏（详见[安全设计](#-安全设计)）
+
+## 🖼️ 效果展示
+
+### 1. Code Agent（Plan-and-Execute + Docker 沙箱执行）
+自动拆解编程任务 → 调用 `writeFile` 将代码写入工作区 → 调用 `runScript` 在隔离的 Docker 沙箱中编译运行并校验输出 → 生成结构化执行总结：
+
+![Code Agent 沙箱代码生成与执行演示](docs/images/code-agent-demo.jpg)
+
+### 2. 多智能体协作会话室（8 角色混合编排）
+支持自由勾选业务方、产品经理、用户研究员、前后端、安全、QA、运营等多角色围绕复杂需求展开多轮流式协作讨论与方案收敛：
+
+![多智能体协作讨论演示](docs/images/multi-agent-demo.jpg)
 
 ## 🏗️ 架构总览
 
@@ -209,7 +222,7 @@ src/main/java/io/github/xjwdsg/
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
 src/test/java/io/github/xjwdsg/   # 单元测试（49 用例）
-docs/                  # 数据库初始化脚本
+docs/                  # 数据库初始化脚本与演示截图
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
 
