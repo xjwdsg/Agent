@@ -14,18 +14,26 @@
     <packaging>jar</packaging>
     <name>ai-coding-agent</name>
     <description>AI 编程智能体后端：RAG 知识问答、多智能体编排、代码生成与 Docker 沙箱安全执行</description>
-    <url/>
+    <url>https://github.com/xjwdsg/Agent</url>
     <licenses>
-        <license/>
+        <license>
+            <name>Apache License, Version 2.0</name>
+            <url>https://www.apache.org/licenses/LICENSE-2.0</url>
+            <distribution>repo</distribution>
+        </license>
     </licenses>
     <developers>
-        <developer/>
+        <developer>
+            <id>xjwdsg</id>
+            <name>xjwdsg</name>
+            <url>https://github.com/xjwdsg</url>
+        </developer>
     </developers>
     <scm>
-        <connection/>
-        <developerConnection/>
-        <tag/>
-        <url/>
+        <connection>scm:git:https://github.com/xjwdsg/Agent.git</connection>
+        <developerConnection>scm:git:ssh://github.com:xjwdsg/Agent.git</developerConnection>
+        <tag>HEAD</tag>
+        <url>https://github.com/xjwdsg/Agent</url>
     </scm>
     <dependencyManagement>
         <dependencies>
