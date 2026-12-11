@@ -162,7 +162,7 @@ curl http://localhost:8080/actuator/health
 | 技能 | `POST /api/create-skill` `GET /api/skills` `PUT/DELETE /api/skill/{name}` | Skill 在线创建与管理 |
 | 监控 | `GET /actuator/health` `GET /actuator/prometheus` | 健康检查与指标 |
 
-> 除白名单端点（登录/注册/邮件/健康检查等）外，**所有接口需携带 `authorization: <token>`**；用户身份从 token 解析，接口不接受客户端传 userId（防越权）。完整接口文档见 `docs/AI-Skill-API.md` 与各 Controller 的 OpenAPI 注解（`/swagger-ui`）。
+> 除白名单端点（登录/注册/邮件/健康检查等）外，**所有接口需携带 `authorization: <token>`**；用户身份从 token 解析，接口不接受客户端传 userId（防越权）。完整接口可通过各 Controller 的 OpenAPI 注解（启动后访问 `/swagger-ui`）查看。
 
 ## 🧪 测试
 
@@ -209,14 +209,13 @@ src/main/java/io/github/xjwdsg/
 ├── RestAdvice/        # 全局异常处理器
 ├── bean/  dto/  utils/ annotation/  Mapper/  Enum/
 src/test/java/io/github/xjwdsg/   # 单元测试（49 用例）
-docs/                  # 接口文档与数据库脚本
+docs/                  # 数据库初始化脚本
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
 
 ## 📚 文档
 
 - [docs/schema.sql](docs/schema.sql) — MySQL 全量建表脚本（13 张业务表）
-- [docs/AI-Skill-API.md](docs/AI-Skill-API.md) — Skill 模块接口文档
 - [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md) — 沙箱安全设计（现状 + 边界 + 演进）
 
 ## 📄 License
