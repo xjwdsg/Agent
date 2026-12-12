@@ -9,7 +9,10 @@
   <img src="https://img.shields.io/badge/langchain4j-1.11-orange" alt="langchain4j"/>
   <img src="https://img.shields.io/badge/Redis%20%2B%20Qdrant%20%2B%20MySQL-ready-yellow" alt="middleware"/>
   <img src="https://img.shields.io/badge/License-Apache%202.0-blue" alt="License"/>
+  <a href="https://github.com/xjwdsg/agentBeforee"><img src="https://img.shields.io/badge/Frontend-Vue%203-42b883" alt="Frontend Repo"/></a>
 </p>
+
+> 🖥️ **配套前端仓库**：[xjwdsg/agentBeforee](https://github.com/xjwdsg/agentBeforee)（Vue 3 前端工作台，支持 SSE 流式思考展示、多智能体会话室、RAG 文档与技能管理）
 
 ---
 
@@ -282,8 +285,9 @@ docs/                  # 数据库初始化脚本与演示截图
 docker/test-sandbox/   # 沙箱镜像与 test-runner.sh
 ```
 
-## 📚 文档
+## 📚 文档与关联仓库
 
+- [配套前端仓库（agentBeforee）](https://github.com/xjwdsg/agentBeforee) — Vue 3 前端交互界面源码
 - [docs/schema.sql](docs/schema.sql) — MySQL 全量建表脚本（13 张业务表）
 - [DOCKER_SANDBOX_SECURITY.md](DOCKER_SANDBOX_SECURITY.md) — 沙箱安全设计（现状 + 边界 + 演进）
 
